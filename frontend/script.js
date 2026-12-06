@@ -1,461 +1,249 @@
 
-let clientId = null;
+let token = null;
+let user = null;
 let expenses = [];
 let editingId = null;
-let loadVersion = 0;
-let busy = false;
 
-const form = document.getElementById("expenseForm");
-const message = document.getElementById("message");
-const clientSelect = document.getElementById("clientSelect");
-const activeClient = document.getElementById("activeClient");
-const saveButton = document.getElementById("saveButton");
-const cancelButton = document.getElementById("cancelButton");
+const $ = id => document.getElementById(id);
+const money = value => Number(value).toFixed(2) + " €";
 
-function today() {
-    const now = new Date();
-    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-    return local.toISOString().slice(0, 10);
+function showMessage(text, error = false) {
+    $("message").textContent = text;
+    $("message").className = error ? "warning" : "success";
+    $("message").hidden = false;
 }
 
-function money(value) {
-    return Number(value).toLocaleString("lt-LT", {
-        style: "currency",
-        currency: "EUR"
-    });
+function logout() {
+    token = user = null;
+    expenses = [];
+    resetForm();
+    $("dashboard").hidden = true;
+    $("loginSection").hidden = false;
+    $("password").value = "";
 }
 
-function showMessage(text, isError = false) {
-    message.textContent = text;
-    message.className = isError ? "error" : "success";
-}
+async function api(url, method = "GET", body = null) {
+    const headers = {"Content-Type": "application/json"};
+    if (token) headers.Authorization = `Bearer ${token}`;
 
-async function api(url, options = {}) {
     const response = await fetch(url, {
-        cache: "no-store",
-        ...options
+        method, headers,
+        body: body === null ? null : JSON.stringify(body)
     });
 
     const data = await response.json();
 
     if (!response.ok) {
-        const detail = data.detail;
+        if (response.status === 401 && token) {
+            logout();
+            throw new Error("Sesija baigėsi. Prisijunkite iš naujo.");
+        }
 
-        throw new Error(
-            typeof detail === "string"
-                ? detail
-                : JSON.stringify(detail || data)
-        );
+        const detail = data.detail;
+        throw new Error(Array.isArray(detail)
+            ? detail.map(item => item.msg).join("; ")
+            : detail || "Užklausos klaida");
     }
 
     return data;
 }
 
-function setBusy(value) {
-    busy = value;
-    clientSelect.disabled = value || clientId === null;
-    saveButton.disabled = value || clientId === null;
-    cancelButton.disabled = value;
+$("loginForm").onsubmit = async event => {
+    event.preventDefault();
+
+    try {
+        const data = await api("/login", "POST", {
+            username: $("username").value,
+            password: $("password").value
+        });
+
+        token = data.access_token;
+        user = await api("/me");
+
+        $("activeUser").textContent =
+            `${user.username} | Šeima ${user.client_id === 1 ? "A" : "B"} | ${user.role}`;
+
+        const admin = user.role === "admin";
+        for (const id of ["budget", "method", "sensitivity"]) $(id).disabled = !admin;
+
+        $("settingsButton").hidden = !admin;
+        $("roleNotice").textContent = admin ? "" : "Nustatymus keisti gali tik administratorius.";
+
+        const methods = await api("/forecast-methods");
+        $("method").replaceChildren();
+
+        for (const method of methods) {
+            $("method").add(new Option(method.label, method.id));
+        }
+
+        await loadData();
+        $("loginSection").hidden = true;
+        $("dashboard").hidden = false;
+        $("password").value = "";
+        showMessage("Sėkmingai prisijungėte.");
+    } catch (error) {
+        logout();
+        showMessage(error.message, true);
+    }
+};
+
+async function loadData() {
+    const id = user.client_id;
+    expenses = await api(`/expenses/${id}`);
+    const analysis = await api(`/analysis/${id}`);
+    const forecast = await api(`/forecast/${id}`);
+    const anomalies = await api(`/anomalies/${id}`);
+    const budget = await api(`/budget/${id}`);
+    const settings = await api(`/settings/${id}`);
+
+    $("total").textContent = money(analysis.total);
+    $("topCategory").textContent = analysis.top_category || "Nėra";
+    $("forecast").textContent = forecast.forecast === null
+        ? "Trūksta duomenų" : money(forecast.forecast);
+    $("forecastMonth").textContent = forecast.forecast_month || "";
+    $("forecastMethod").textContent = forecast.method || forecast.message || "";
+    $("forecastWarning").textContent = forecast.warning || "";
+    $("forecastWarning").hidden = !forecast.warning;
+
+    $("budget").value = settings.budget;
+    $("method").value = settings.forecast_method;
+    $("sensitivity").value = settings.sensitivity;
+
+    renderChart("monthly", analysis.monthly);
+    renderChart("categories", analysis.by_category, true);
+    renderBudget(budget);
+    renderMae(forecast);
+    renderAnomalies(anomalies.anomalies);
+    updateCategories();
+    renderExpenses();
+}
+
+function updateCategories() {
+    const select = $("categoryFilter");
+    const previous = select.value;
+    select.replaceChildren(new Option("Visos kategorijos", ""));
+
+    const categories = [...new Set(expenses.map(e => e.category))].sort();
+    for (const category of categories) select.add(new Option(category, category));
+    select.value = categories.includes(previous) ? previous : "";
+}
+
+function renderExpenses() {
+    const search = $("search").value.toLowerCase();
+    const category = $("categoryFilter").value;
+    const table = $("expensesTable");
+    table.replaceChildren();
+
+    const filtered = expenses.filter(e => {
+        const text = `${e.category} ${e.description || ""} ${e.amount} ${e.spent_on}`;
+        return (!category || e.category === category) && text.toLowerCase().includes(search);
+    });
+
+    $("expenseCount").textContent = `Rodoma ${filtered.length} iš ${expenses.length} išlaidų`;
+
+    for (const e of filtered) {
+        const row = table.insertRow();
+        for (const value of [e.spent_on.slice(0, 10), e.category, e.description || "–", money(e.amount)]) {
+            row.insertCell().textContent = value;
+        }
+
+        const actions = row.insertCell();
+        const edit = document.createElement("button");
+        edit.textContent = "Redaguoti";
+        edit.onclick = () => editExpense(e.id);
+        actions.appendChild(edit);
+
+        if (user.role === "admin") {
+            const remove = document.createElement("button");
+            remove.textContent = "Ištrinti";
+            remove.className = "danger";
+            remove.onclick = () => deleteExpense(e.id);
+            actions.appendChild(remove);
+        }
+    }
+}
+
+$("expenseForm").onsubmit = async event => {
+    event.preventDefault();
+    $("saveButton").disabled = true;
+
+    const data = {
+        client_id: user.client_id,
+        amount: Number($("amount").value),
+        category: $("category").value,
+        description: $("description").value,
+        spent_on: $("spent_on").value + "T00:00:00"
+    };
+
+    try {
+        if (editingId === null) await api("/expense", "POST", data);
+        else await api(`/expenses/${editingId}`, "PUT", data);
+        resetForm();
+        await loadData();
+        showMessage("Išlaida išsaugota.");
+    } catch (error) {
+        showMessage(error.message, true);
+    } finally {
+        $("saveButton").disabled = false;
+    }
+};
+
+function editExpense(id) {
+    const e = expenses.find(item => item.id === id);
+    if (!e) return;
+    editingId = id;
+    $("amount").value = e.amount;
+    $("category").value = e.category;
+    $("description").value = e.description || "";
+    $("spent_on").value = e.spent_on.slice(0, 10);
+    $("formTitle").textContent = "Redaguoti išlaidą";
+    $("saveButton").textContent = "Išsaugoti";
+    $("cancelButton").hidden = false;
+    $("expenseForm").scrollIntoView({behavior: "smooth"});
+}
+
+async function deleteExpense(id) {
+    if (!confirm("Ar tikrai norite ištrinti išlaidą?")) return;
+    try {
+        await api(`/expenses/${id}?client_id=${user.client_id}`, "DELETE");
+        resetForm();
+        await loadData();
+        showMessage("Išlaida ištrinta.");
+    } catch (error) {
+        showMessage(error.message, true);
+    }
 }
 
 function resetForm() {
     editingId = null;
-    form.reset();
-
-    document.getElementById("spent_on").value = today();
-    document.getElementById("formTitle").textContent = "Pridėti išlaidą";
-    saveButton.textContent = "Pridėti išlaidą";
-    cancelButton.hidden = true;
+    $("expenseForm").reset();
+    $("formTitle").textContent = $("saveButton").textContent = "Pridėti išlaidą";
+    $("cancelButton").hidden = true;
+    const today = new Date();
+    today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+    $("spent_on").max = $("spent_on").value = today.toISOString().slice(0, 10);
 }
 
-function updateActiveClient() {
-    const selected = clientSelect.selectedOptions[0];
-
-    if (!selected || clientId === null) {
-        activeClient.textContent = "Klientas nepasirinktas";
-        return;
-    }
-
-    activeClient.textContent =
-        `Aktyvus klientas: ${selected.textContent} (ID: ${clientId})`;
-}
-
-function renderExpenses() {
-    const tbody = document.getElementById("expensesTable");
-    tbody.replaceChildren();
-
-    if (expenses.length === 0) {
-        const row = tbody.insertRow();
-        const cell = row.insertCell();
-
-        cell.colSpan = 5;
-        cell.textContent = "Išlaidų nėra.";
-        return;
-    }
-
-    for (const expense of expenses) {
-        const row = tbody.insertRow();
-
-        row.insertCell().textContent =
-            String(expense.spent_on).slice(0, 10);
-
-        row.insertCell().textContent = expense.category;
-        row.insertCell().textContent = expense.description || "–";
-        row.insertCell().textContent = money(expense.amount);
-
-        const actions = row.insertCell();
-
-        const editButton = document.createElement("button");
-        editButton.textContent = "Redaguoti";
-        editButton.className = "small";
-        editButton.disabled = busy;
-        editButton.onclick = () => editExpense(expense.id);
-
-        const deleteButton = document.createElement("button");
-        deleteButton.textContent = "Ištrinti";
-        deleteButton.className = "small danger";
-        deleteButton.disabled = busy;
-        deleteButton.onclick = () => deleteExpense(expense.id);
-
-        actions.append(editButton, deleteButton);
-    }
-}
-
-function renderAnalysis(analysis) {
-    document.getElementById("total").textContent =
-        money(analysis.total ?? 0);
-
-    document.getElementById("topCategory").textContent =
-        analysis.top_category || "Nėra";
-
-    const container = document.getElementById("categories");
-    container.replaceChildren();
-
-    const entries = Object.entries(analysis.by_category || {});
-
-    if (entries.length === 0) {
-        container.textContent = "Duomenų nėra.";
-        return;
-    }
-
-    for (const [category, amount] of entries) {
-        const row = document.createElement("div");
-        row.className = "category-row";
-
-        const info = document.createElement("div");
-        info.className = "category-info";
-
-        const name = document.createElement("span");
-        name.textContent = category;
-
-        const sum = document.createElement("strong");
-        sum.textContent = money(amount);
-
-        info.append(name, sum);
-
-        const background = document.createElement("div");
-        background.className = "bar-background";
-
-        const fill = document.createElement("div");
-        fill.className = "bar-fill";
-
-        const percent = Number(analysis.total) > 0
-            ? Number(amount) / Number(analysis.total) * 100
-            : 0;
-
-        fill.style.width = `${percent}%`;
-
-        background.append(fill);
-        row.append(info, background);
-        container.append(row);
-    }
-}
-
-function renderForecast(data) {
-    document.getElementById("forecast").textContent =
-        data.forecast == null
-            ? "Trūksta duomenų"
-            : money(data.forecast);
-}
-
-function renderAnomalies(data) {
-    const container = document.getElementById("anomalies");
-    container.replaceChildren();
-
-    const anomalies = data.anomalies || [];
-
-    if (anomalies.length === 0) {
-        container.textContent =
-            "Neįprastų mėnesinių išlaidų nenustatyta.";
-        return;
-    }
-
-    for (const anomaly of anomalies) {
-        const paragraph = document.createElement("p");
-
-        const amount = anomaly.amount ?? anomaly.total ?? 0;
-
-        paragraph.textContent =
-            `${anomaly.month || "Mėnuo"}: ${money(amount)} – ` +
-            `${anomaly.message || "Neįprastai didelės išlaidos"}`;
-
-        container.append(paragraph);
-    }
-}
-
-function clearData() {
-    expenses = [];
-    renderExpenses();
-
-    document.getElementById("total").textContent = "–";
-    document.getElementById("forecast").textContent = "–";
-    document.getElementById("topCategory").textContent = "–";
-
-    document.getElementById("categories").replaceChildren();
-    document.getElementById("anomalies").replaceChildren();
-}
-
-async function loadData() {
-    if (clientId === null) {
-        return;
-    }
-
-    const requestedClient = clientId;
-    const currentVersion = ++loadVersion;
-
-    try {
-        const [expenseData, analysis, forecast, anomalies] =
-            await Promise.all([
-                api(`/expenses/${requestedClient}`),
-                api(`/analysis/${requestedClient}`),
-                api(`/forecast/${requestedClient}`),
-                api(`/anomalies/${requestedClient}`)
-            ]);
-
-        if (
-            requestedClient !== clientId ||
-            currentVersion !== loadVersion
-        ) {
-            return;
-        }
-
-        expenses = expenseData;
-
-        renderExpenses();
-        renderAnalysis(analysis);
-        renderForecast(forecast);
-        renderAnomalies(anomalies);
-
-    } catch (error) {
-        if (
-            requestedClient !== clientId ||
-            currentVersion !== loadVersion
-        ) {
-            return;
-        }
-
-        clearData();
-        showMessage("Duomenų įkėlimo klaida: " + error.message, true);
-    }
-}
-
-async function loadClients() {
-    try {
-        const clients = await api("/clients");
-
-        clientSelect.replaceChildren();
-
-        if (!Array.isArray(clients) || clients.length === 0) {
-            throw new Error("Klientų sąrašas tuščias.");
-        }
-
-        for (const client of clients) {
-            const option = document.createElement("option");
-
-            option.value = String(client.id);
-            option.textContent = client.name;
-
-            clientSelect.append(option);
-        }
-
-        clientId = Number(clientSelect.value);
-
-        updateActiveClient();
-        setBusy(false);
-        await loadData();
-
-    } catch (error) {
-        clientId = null;
-        clientSelect.replaceChildren();
-
-        const option = document.createElement("option");
-        option.value = "";
-        option.textContent = "Nepavyko įkelti klientų";
-
-        clientSelect.append(option);
-
-        updateActiveClient();
-        setBusy(false);
-        showMessage("Klientų įkėlimo klaida: " + error.message, true);
-    }
-}
-
-function editExpense(id) {
-    if (busy || clientId === null) {
-        return;
-    }
-
-    const expense = expenses.find(item => item.id === id);
-
-    if (!expense || Number(expense.client_id) !== clientId) {
-        showMessage("Išlaida nepriklauso pasirinktam klientui.", true);
-        return;
-    }
-
-    editingId = id;
-
-    document.getElementById("amount").value = expense.amount;
-    document.getElementById("category").value = expense.category;
-    document.getElementById("description").value =
-        expense.description || "";
-
-    document.getElementById("spent_on").value =
-        String(expense.spent_on).slice(0, 10);
-
-    document.getElementById("formTitle").textContent =
-        "Redaguoti išlaidą";
-
-    saveButton.textContent = "Išsaugoti pakeitimus";
-    cancelButton.hidden = false;
-
-    form.scrollIntoView({ behavior: "smooth" });
-}
-
-async function deleteExpense(id) {
-    if (busy || clientId === null) {
-        return;
-    }
-
-    const selectedClient = clientId;
-
-    const expense = expenses.find(item => item.id === id);
-
-    if (!expense || Number(expense.client_id) !== selectedClient) {
-        showMessage("Išlaida nepriklauso pasirinktam klientui.", true);
-        return;
-    }
-
-    if (!confirm("Ar tikrai norite ištrinti šią išlaidą?")) {
-        return;
-    }
-
-    setBusy(true);
-
-    try {
-        await api(
-            `/expenses/${id}?client_id=${selectedClient}`,
-            { method: "DELETE" }
-        );
-
-        if (editingId === id) {
-            resetForm();
-        }
-
-        await loadData();
-        showMessage("Išlaida sėkmingai ištrinta.");
-
-    } catch (error) {
-        showMessage(error.message, true);
-
-    } finally {
-        setBusy(false);
-    }
-}
-
-form.addEventListener("submit", async (event) => {
+$("settingsForm").onsubmit = async event => {
     event.preventDefault();
-
-    if (busy || clientId === null) {
-        showMessage("Pasirinkite klientą.", true);
-        return;
-    }
-
-    const selectedClient = clientId;
-    const isEditing = editingId !== null;
-    const expenseId = editingId;
-
-    const expense = {
-        client_id: selectedClient,
-        amount: Number(document.getElementById("amount").value),
-        category: document.getElementById("category").value,
-        description: document.getElementById("description").value,
-        spent_on:
-            document.getElementById("spent_on").value + "T00:00:00"
-    };
-
-    if (!Number.isFinite(expense.amount) || expense.amount <= 0) {
-        showMessage("Suma turi būti didesnė už 0.", true);
-        return;
-    }
-
-    setBusy(true);
-
     try {
-        await api(
-            isEditing
-                ? `/expenses/${expenseId}`
-                : "/expense",
-            {
-                method: isEditing ? "PUT" : "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(expense)
-            }
-        );
-
-        resetForm();
+        await api(`/settings/${user.client_id}`, "PUT", {
+            budget: Number($("budget").value),
+            forecast_method: $("method").value,
+            sensitivity: Number($("sensitivity").value)
+        });
         await loadData();
-
-        showMessage(
-            isEditing
-                ? "Išlaida sėkmingai atnaujinta!"
-                : "Išlaida sėkmingai pridėta!"
-        );
-
+        showMessage("Nustatymai išsaugoti.");
     } catch (error) {
         showMessage(error.message, true);
-
-    } finally {
-        setBusy(false);
     }
-});
+};
 
-cancelButton.addEventListener("click", resetForm);
-
-clientSelect.addEventListener("change", async (event) => {
-    if (busy) {
-        return;
-    }
-
-    const selectedId = Number(event.target.value);
-
-    if (!Number.isInteger(selectedId) || selectedId <= 0) {
-        return;
-    }
-
-    clientId = selectedId;
-
-    resetForm();
-
-    message.textContent = "";
-    message.className = "";
-
-    updateActiveClient();
-    clearData();
-
-    await loadData();
-});
-
+$("search").oninput = renderExpenses;
+$("categoryFilter").onchange = renderExpenses;
+$("cancelButton").onclick = resetForm;
+$("logoutButton").onclick = () => {
+    logout();
+    $("message").hidden = true;
+};
 resetForm();
-loadClients();

@@ -4,127 +4,184 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>HELA – Išlaidų valdymas</title>
-    <link rel="stylesheet" href="/ui/style.css">
-    <script src="/ui/script.js?v=7" defer></script>
+    <title>HELA – Finansų valdymas</title>
+    <link rel="stylesheet" href="/ui/style.css?v=5">
+    <script src="/ui/charts.js?v=5" defer></script>
+    <script src="/ui/script.js?v=5" defer></script>
 </head>
 <body>
-    <main class="container">
-        <header>
-            <h1>HELA</h1>
-            <p>Namų išlaidų analizės ir prognozavimo sistema</p>
-        </header>
 
-        <section class="card">
-            <h2>Kliento pasirinkimas</h2>
+<main class="container">
+    <header>
+        <div>
+            <h1>HELA<span>.</span></h1>
+            <p>Namų išlaidų analizė ir prognozavimas</p>
+        </div>
+    </header>
 
-            <label for="clientSelect">Pasirinkite šeimą</label>
+    <section class="card login" id="loginSection">
+        <h2>Prisijungimas</h2>
+        <p>Prisijunkite prie savo šeimos paskyros.</p>
+        <form id="loginForm">
+            <label>Naudotojo vardas
+                <input id="username" autocomplete="username" required>
+            </label>
+            <label>Slaptažodis
+                <input id="password" type="password"
+                       autocomplete="current-password" required>
+            </label>
+            <button type="submit">Prisijungti</button>
+        </form>
+    </section>
 
-            <select id="clientSelect" disabled>
-                <option value="">Kraunama...</option>
-            </select>
+    <p id="message" role="status" hidden></p>
 
-            <p id="activeClient"></p>
-        </section>
-
-        <section class="card">
-            <h2>Finansų apžvalga</h2>
-
-            <div class="summary">
-                <div class="summary-item">
-                    <span>Visos išlaidos</span>
-                    <strong id="total">–</strong>
-                </div>
-
-                <div class="summary-item">
-                    <span>Kito mėnesio prognozė</span>
-                    <strong id="forecast">–</strong>
-                </div>
-
-                <div class="summary-item">
-                    <span>Didžiausia kategorija</span>
-                    <strong id="topCategory">–</strong>
-                </div>
+    <div id="dashboard" hidden>
+        <section class="card user-bar">
+            <div>
+                <small>Aktyvi paskyra</small>
+                <strong id="activeUser"></strong>
             </div>
+            <button id="logoutButton" class="secondary">Atsijungti</button>
         </section>
+
+        <h2>Finansų apžvalga</h2>
+        <div class="summary">
+            <div class="card">
+                <small>Visos išlaidos</small>
+                <strong id="total">–</strong>
+            </div>
+            <div class="card">
+                <small>Mėnesio prognozė</small>
+                <strong id="forecast">–</strong>
+                <p id="forecastMonth"></p>
+                <p id="forecastMethod"></p>
+            </div>
+            <div class="card">
+                <small>Didžiausia kategorija</small>
+                <strong id="topCategory">–</strong>
+            </div>
+        </div>
+
+        <p id="forecastWarning" class="warning" hidden></p>
+
+        <div class="grid">
+            <section class="card">
+                <h2>Mėnesinių išlaidų istorija</h2>
+                <div id="monthly" class="chart"></div>
+            </section>
+            <section class="card">
+                <h2>Išlaidos pagal kategorijas</h2>
+                <div id="categories" class="chart"></div>
+            </section>
+        </div>
+
+        <section class="card">
+            <h2>Biudžeto analizė</h2>
+            <p id="budgetMonth"></p>
+            <div class="summary budget-summary">
+                <div><small>Biudžetas</small><strong id="budgetTotal">–</strong></div>
+                <div><small>Likutis</small><strong id="budgetRemaining">–</strong></div>
+                <div><small>Viršijimas</small><strong id="budgetOverspending">–</strong></div>
+            </div>
+            <progress id="budgetProgress" max="100" value="0" hidden
+                      aria-label="Biudžeto panaudojimas"></progress>
+            <p id="budgetUsage"></p>
+            <p id="budgetStatus"></p>
+        </section>
+
+        <div class="grid">
+            <section class="card">
+                <h2>Algoritmų palyginimas</h2>
+                <p>Mažesnė MAE reikšmė reiškia mažesnę istorinę paklaidą.</p>
+                <div id="maeResults"></div>
+            </section>
+            <section class="card">
+                <h2>Neįprastos išlaidos</h2>
+                <div id="anomalies"></div>
+            </section>
+        </div>
 
         <section class="card">
             <h2 id="formTitle">Pridėti išlaidą</h2>
-
             <form id="expenseForm">
                 <div class="form-grid">
-                    <label>
-                        Suma (€)
-                        <input id="amount" type="number" min="0.01" step="0.01" required>
+                    <label>Suma (€)
+                        <input id="amount" type="number" min="0.01"
+                               max="1000000000" step="0.01" required>
                     </label>
-
-                    <label>
-                        Kategorija
-                        <select id="category" required>
-                            <option value="">Pasirinkite</option>
-                            <option value="Maistas">Maistas</option>
-                            <option value="Transportas">Transportas</option>
-                            <option value="Būstas">Būstas</option>
-                            <option value="Pramogos">Pramogos</option>
-                            <option value="Sveikata">Sveikata</option>
-                            <option value="Kita">Kita</option>
-                        </select>
+                    <label>Kategorija
+                        <input id="category" list="categoryOptions"
+                               maxlength="100" required>
+                        <datalist id="categoryOptions">
+                            <option value="Maistas">
+                            <option value="Transportas">
+                            <option value="Būstas">
+                            <option value="Pramogos">
+                            <option value="Sveikata">
+                            <option value="Kita">
+                        </datalist>
                     </label>
-
-                    <label>
-                        Data
+                    <label>Data
                         <input id="spent_on" type="date" required>
                     </label>
-
-                    <label>
-                        Aprašymas
-                        <input id="description" type="text" placeholder="Pvz., pietūs">
+                    <label>Aprašymas
+                        <input id="description" maxlength="500">
                     </label>
                 </div>
-
-                <div class="actions">
-                    <button type="submit" id="saveButton" disabled>
-                        Pridėti išlaidą
-                    </button>
-
-                    <button type="button" id="cancelButton" class="secondary" hidden>
-                        Atšaukti
-                    </button>
-                </div>
+                <button id="saveButton" type="submit">Pridėti išlaidą</button>
+                <button id="cancelButton" type="button" class="secondary"
+                        hidden>Atšaukti</button>
             </form>
-
-            <p id="message" role="status"></p>
         </section>
 
         <section class="card">
             <h2>Išlaidų sąrašas</h2>
-
+            <div class="form-grid">
+                <label>Paieška
+                    <input id="search" placeholder="Ieškoti išlaidų...">
+                </label>
+                <label>Kategorija
+                    <select id="categoryFilter"></select>
+                </label>
+            </div>
+            <p id="expenseCount"></p>
             <div class="table-wrap">
                 <table>
                     <thead>
                         <tr>
-                            <th>Data</th>
-                            <th>Kategorija</th>
-                            <th>Aprašymas</th>
-                            <th>Suma</th>
-                            <th>Veiksmai</th>
+                            <th>Data</th><th>Kategorija</th>
+                            <th>Aprašymas</th><th>Suma</th><th>Veiksmai</th>
                         </tr>
                     </thead>
-
                     <tbody id="expensesTable"></tbody>
                 </table>
             </div>
         </section>
 
         <section class="card">
-            <h2>Išlaidos pagal kategorijas</h2>
-            <div id="categories"></div>
+            <h2>Šeimos nustatymai</h2>
+            <form id="settingsForm">
+                <div class="form-grid">
+                    <label>Mėnesio biudžetas (€)
+                        <input id="budget" type="number" min="0.01"
+                               max="1000000000" step="0.01" required>
+                    </label>
+                    <label>Prognozavimo metodas
+                        <select id="method" required></select>
+                    </label>
+                    <label>Anomalijų jautrumas
+                        <input id="sensitivity" type="number"
+                               min="1" max="6" step="0.1" required>
+                    </label>
+                </div>
+                <button id="settingsButton">Išsaugoti nustatymus</button>
+                <p id="roleNotice"></p>
+            </form>
         </section>
+    </div>
 
-        <section class="card">
-            <h2>Neįprastos išlaidos</h2>
-            <div id="anomalies"></div>
-        </section>
-    </main>
+    <footer>HELA · Namų finansų valdymo sistema</footer>
+</main>
 </body>
 </html>

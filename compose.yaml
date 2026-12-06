@@ -1,0 +1,12 @@
+services:
+  hela:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    env_file: .env
+    environment:
+      HELA_DB_PATH: /data/hela.db
+    volumes:
+      - hela_data:/data
+volumes:
+  hela_data:

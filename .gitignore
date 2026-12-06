@@ -1,9 +1,7 @@
-﻿.venv/
-venv/
-.idea/
+.venv/
 __pycache__/
 *.pyc
-*.db
-*.db-wal
-*.db-shm
 .env
+*.db
+*.db-*
+.idea/

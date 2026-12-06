@@ -1,299 +1,373 @@
-# HELA – namų išlaidų analizės ir prognozavimo sistema
+﻿
+# HELA – III etapas
 
-**HELA** - universiteto programų sistemų projektavimo kursinio darbo prototipas. Sistema leidžia registruoti, peržiūrėti, redaguoti ir ištrinti namų ūkio išlaidas, analizuoti jų pasiskirstymą pagal kategorijas, aptikti neįprastai didelių išlaidų mėnesius ir prognozuoti kito mėnesio išlaidas.
+Namų išlaidų analizės ir prognozavimo sistema.
 
-Projektą sudaro **HTML + CSS + JavaScript** naudotojo sąsaja, **Python + FastAPI** REST API, atskiras išlaidų analizės modulis ir **SQLite** duomenų bazė. Automatiniams testams naudojamas Python **unittest**.
+Sistema leidžia registruoti šeimos išlaidas, analizuoti
+jų istoriją, prognozuoti mėnesio išlaidas, aptikti anomalijas
+ir planuoti biudžetą.
 
-## Pagrindinis principas - klientų duomenų atskyrimas
+Technologijos: Python, FastAPI, SQLite, HTML, CSS,
+JavaScript ir Docker.
 
-Duomenų bazėje automatiškai sukuriami du demonstraciniai klientai: **Šeima A** (`client_id = 1`) ir **Šeima B** (`client_id = 2`).
+## 1. Projekto paruošimas
 
-- Kiekvienas išlaidų įrašas turi `client_id`.
-- Išlaidų peržiūra, redagavimas ir trynimas duomenų bazės užklausose ribojami pagal kliento identifikatorių.
-- Analizė, anomalijos ir prognozė skaičiuojamos pagal pasirinkto kliento išlaidas.
-- Dabartinė internetinė sąsaja naudoja fiksuotą `client_id = 1` (Šeima A).
-
-**Apribojimas:** tai duomenų atskyrimas pagal identifikatorių, o ne autentifikacija. API neturi prisijungimo, slaptažodžių ar prieigos teisių patikros, todėl vien `client_id` neapsaugo kito kliento duomenų. Sistema skirta vietiniam mokomajam demonstravimui.
-
-## Pagrindinės funkcijos ir verslo taisyklės
-
-1. **Išlaidų registravimas.** Įvedama suma, kategorija, data ir neprivalomas aprašymas. Suma turi būti didesnė už nulį.
-2. **Išlaidų peržiūra.** Pateikiamas konkretaus kliento išlaidų sąrašas.
-3. **Redagavimas ir trynimas.** Galima keisti arba pašalinti konkretaus kliento išlaidą. Nerastas įrašas grąžina `404`.
-4. **Išlaidų analizė.** Skaičiuojama bendra išlaidų suma (`total`), sumos pagal kategorijas (`by_category`) ir didžiausia išlaidų kategorija (`top_category`).
-5. **Anomalijų aptikimas.** Išlaidos grupuojamos pagal mėnesius. Mėnuo laikomas neįprastu, jeigu jo išlaidų suma daugiau kaip **2 kartus viršija ankstesnių mėnesių vidurkį**.
-6. **Išlaidų prognozavimas.** Kito mėnesio išlaidos prognozuojamos pagal **paskutinių trijų mėnesių išlaidų vidurkį**. Jeigu duomenų nepakanka, sistema pateikia informacinį pranešimą.
-
-### Verslo taisyklės
-
-| Sąlyga | Sistemos veiksmas |
-|---|---|
-| Išlaidų suma mažesnė arba lygi 0 | Išlaida atmetama |
-| Neegzistuojantis išlaidų įrašas | Grąžinama `404 Not Found` |
-| Mažiau nei 3 mėnesių duomenys | Prognozė neskaičiuojama |
-| Mėnesio išlaidos viršija ankstesnį vidurkį daugiau nei 2 kartus | Fiksuojama anomalija |
-| Bent 3 mėnesių duomenys | Apskaičiuojama kito mėnesio prognozė |
-
-**Pastaba:** pirminiame projektavimo dokumente buvo numatytas anomalijų slenkstis `1,4 ×` ir prognozė `vidurkis × 1,05`. Dabartiniame `backend/analysis.py` kode naudojamas `2 ×` anomalijų slenkstis ir trijų mėnesių vidurkis be papildomo koeficiento.
-
-## Reikalingi įrankiai
-
-- Python su `venv` ir `pip`.
-- FastAPI – REST API kūrimui.
-- Uvicorn – serverio paleidimui.
-- SQLite – duomenų saugojimui.
-- Interneto naršyklė – vartotojo sąsajai.
-- PyCharm arba kita programavimo aplinka.
-
-**React ir Node.js nereikalingi**, nes vartotojo sąsaja sukurta naudojant HTML, CSS ir JavaScript.
-
-Dabartiniame kode nėra OpenAI API integracijos. Išlaidų analizė ir prognozavimas atliekami Python funkcijomis.
-
-## Paruošimas (vieną kartą)
-
-### 1. Atsisiųskite projektą
+Atsisiųskite projektą:
 
 ```powershell
 git clone https://github.com/Klemensas220/HELA.git
 cd HELA
 ```
 
-### 2. Sukurkite virtualią aplinką
+Sukurkite Python virtualią aplinką ir įdiekite bibliotekas:
 
 ```powershell
 py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe setup_env.py
 ```
 
+Skriptas `setup_env.py` sukuria `.env` failą su JWT
+raktu ir demonstracinių paskyrų slaptažodžiu.
 
-### 3. Įdiekite reikalingas bibliotekas
+Jeigu `.env` jau egzistuoja, jis nėra perrašomas.
+
+Slaptažodis nurodytas `HELA_DEMO_PASSWORD` kintamajame.
+Jis naudojamas kuriant naujas demonstracines paskyras.
+
+`.env` failas neturi būti keliamas į GitHub.
+
+## 2. Sistemos paleidimas
+
+### Paleidimas su Docker
+
+Įdiekite ir paleiskite Docker Desktop su Linux konteineriais.
+Atlikę pradinį projekto paruošimą, projekto šaknyje vykdykite:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install fastapi uvicorn
+docker compose up --build -d
 ```
 
-Duomenų bazė `backend/hela.db` sukuriama automatiškai pirmą kartą paleidžiant programą.
+Svetainė: http://127.0.0.1:8000/app
 
-## Sistemos paleidimas
+API dokumentacija: http://127.0.0.1:8000/docs
 
-Projekto pagrindiniame kataloge paleiskite:
+Konteinerio būsenos patikrinimas:
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload
+docker compose ps
+docker compose logs --tail=50
 ```
 
-Atidarykite:
+Sistemos sustabdymas:
 
-- **HELA svetainė:** http://127.0.0.1:8000/app
-- **API dokumentacija:** http://127.0.0.1:8000/docs
-- **API pradinis adresas:** http://127.0.0.1:8000/
+```powershell
+docker compose down
+```
 
-Serveris sustabdomas terminale paspaudus `Ctrl + C`.
+Docker naudoja Python 3.13 aplinką. Konfigūracija
+perduodama iš `.env` failo, o duomenų bazė saugoma
+atskirame `hela_data` tome.
 
-## Sistemos demonstravimas
+Nenaudokite `docker compose down -v`, jeigu norite
+išsaugoti duomenų bazę.
 
-1. Paleiskite FastAPI serverį ir atidarykite HELA svetainę.
-2. Pridėkite naują išlaidą, pavyzdžiui, **Maistas - 15 €**.
-3. Patikrinkite, ar išlaida atsirado sąraše ir atsinaujino bendra išlaidų suma.
-4. Redaguokite išlaidą, pakeisdami jos sumą į **20 €**.
-5. Pridėkite išlaidų bent trims skirtingiems mėnesiams.
-6. Peržiūrėkite kito mėnesio išlaidų prognozę.
-7. Įveskite neįprastai dideles trečio mėnesio išlaidas ir patikrinkite anomalijų aptikimą.
-8. Ištrinkite pasirinktą išlaidą ir patikrinkite, ar atsinaujino analizė.
-9. Paleiskite automatinius testus.
+### Paleidimas be Docker
 
-## Duomenų bazė
+Programavimo ir testavimo metu galima naudoti:
 
-Sistema naudoja **SQLite** duomenų bazę, saugomą `backend/hela.db` faile.
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload --env-file .env
+```
 
-### Lentelės
+Vietinis ir Docker serveriai neturi veikti vienu metu
+tame pačiame 8000 prievade.
 
-| Lentelė | Laukai | Paskirtis |
+Vietinė ir Docker duomenų bazės yra atskiros.
+
+## 3. Demonstracinės paskyros
+
+| Naudotojas | Šeima | Rolė |
 |---|---|---|
-| `clients` | `id`, `name` | Klientų informacija |
-| `expenses` | `id`, `client_id`, `amount`, `category`, `description`, `spent_on` | Išlaidų informacija |
+| admin_a | A | admin |
+| member_a | A | member |
+| admin_b | B | admin |
+| member_b | B | member |
 
-### Demonstraciniai klientai
+Visų naujai sukurtų demonstracinių paskyrų slaptažodis
+nurodytas `.env` faile.
 
-| Kliento ID | Pavadinimas |
-|---|---|
-| 1 | Šeima A |
-| 2 | Šeima B |
+Administratorius gali registruoti, redaguoti ir trinti
+išlaidas bei keisti šeimos nustatymus.
 
-Pradinės išlaidos automatiškai nesukuriamos. Jos registruojamos naudojant vartotojo sąsają arba REST API.
+Šeimos narys gali registruoti ir redaguoti išlaidas,
+tačiau negali jų trinti arba keisti šeimos nustatymų.
 
-Visi įrašai išlieka tarp programos paleidimų.
+Kiekvienas naudotojas gali pasiekti tik savo šeimos duomenis.
 
-## API metodai
+### Demonstraciniai duomenys
 
-| Metodas | Adresas | Paskirtis |
-|---|---|---|
-| `GET` | `/` | Patikrinti sistemos veikimą |
-| `POST` | `/expense` | Pridėti naują išlaidą |
-| `GET` | `/expenses/{client_id}` | Gauti kliento išlaidas |
-| `PUT` | `/expenses/{expense_id}` | Redaguoti išlaidą |
-| `DELETE` | `/expenses/{expense_id}?client_id=1` | Ištrinti išlaidą |
-| `GET` | `/analysis/{client_id}` | Gauti išlaidų analizę |
-| `GET` | `/anomalies/{client_id}` | Aptikti anomalijas |
-| `GET` | `/forecast/{client_id}` | Prognozuoti kito mėnesio išlaidas |
+Vietiniam paleidimui:
 
-### Išlaidos pridėjimo pavyzdys
-
-`POST /expense`
-
-```json
-{
-  "client_id": 1,
-  "amount": 15.50,
-  "category": "Maistas",
-  "description": "Pietūs",
-  "spent_on": "2026-11-10T00:00:00"
-}
+```powershell
+.\.venv\Scripts\python.exe seed_demo.py
 ```
 
-API užklausas galima išbandyti per FastAPI Swagger dokumentaciją.
+Docker aplinkai:
 
-## Išlaidų analizė
-
-Analizė atliekama `backend/analysis.py` faile.
-
-Funkcija `analyze_expense()` apskaičiuoja:
-
-- Bendrą išlaidų sumą.
-- Išlaidų sumas pagal kategorijas.
-- Kategoriją, kuriai išleista daugiausia pinigų.
-
-Rezultatai pateikiami vartotojo sąsajoje.
-
-## Anomalijų aptikimas
-
-Funkcija `detect_anomalies()` analizuoja mėnesines išlaidas.
-
-Jeigu mėnesio išlaidų suma viršija ankstesnių mėnesių vidurkį daugiau nei du kartus, sistema pažymi šį mėnesį kaip neįprastą.
-
-Pavyzdys:
-
-| Mėnuo | Išlaidos |
-|---|---|
-| Sausis | 100 € |
-| Vasaris | 120 € |
-| Kovas | 500 € |
-
-Ankstesnių mėnesių vidurkis yra 110 €. Kovo mėnesio išlaidos viršija dvigubą vidurkį, todėl nustatoma anomalija.
-
-## Išlaidų prognozavimas
-
-Funkcija `forecast_expenses()` prognozuoja būsimas išlaidas pagal paskutinių trijų mėnesių vidurkį.
-
-Pavyzdys:
-
-| Mėnuo | Išlaidos |
-|---|---|
-| Sausis | 100 € |
-| Vasaris | 120 € |
-| Kovas | 500 € |
-
-Prognozė:
-
-```text
-(100 + 120 + 500) / 3 = 240 €
+```powershell
+docker compose exec hela python seed_demo.py
 ```
 
-**Kito mėnesio prognozuojamos išlaidos – 240 €.**
+Skriptas užpildo tuščias šeimas sintetiniais duomenimis.
+Jau išlaidų turinčios šeimos nėra perrašomos.
 
-Jeigu duomenys pateikti tik už vieną arba du mėnesius, sistema grąžina pranešimą:
+## 4. Sistemos funkcionalumas
 
-```text
-Prognozei reikia bent 3 mėnesių duomenų
-```
+- Prisijungimas naudojant JWT autentifikaciją.
+- Šeimų duomenų izoliacija.
+- Administratoriaus ir šeimos nario rolės.
+- Išlaidų pridėjimas, redagavimas ir trynimas.
+- Išlaidų paieška ir filtravimas pagal kategoriją.
+- Bendros ir mėnesinės išlaidų suvestinės.
+- Išlaidų grafikai pagal mėnesius ir kategorijas.
+- Mėnesio išlaidų prognozavimas.
+- Prognozavimo algoritmų palyginimas pagal MAE.
+- Automatinis prognozavimo metodo pasirinkimas.
+- Neįprastų išlaidų aptikimas.
+- Šeimos biudžeto analizė.
+- Individualūs šeimos nustatymai.
+- Mobiliesiems ekranams pritaikyta interneto sąsaja.
 
-## Automatiniai testai
+## 5. Prognozavimo algoritmai
 
-Projektui testuoti naudojama Python `unittest` biblioteka.
+Sistema palaiko keturis prognozavimo algoritmus:
 
-Testai saugomi `tests/test_hela.py` faile.
+1. Paprastas trijų mėnesių vidurkis.
+2. Svertinis trijų mėnesių vidurkis.
+3. Tiesinė regresija.
+4. Trijų mėnesių mediana.
 
-Paleidimas:
+Automatinis režimas pasirenka mažiausią istorinę
+MAE paklaidą turintį algoritmą, kai pakanka duomenų.
+
+Prognozei reikalingi bent trys iš eilės einantys
+užbaigti mėnesiai.
+
+Algoritmų istoriniam palyginimui reikia bent šešių
+iš eilės einančių užbaigtų mėnesių.
+
+Dabartinis nepabaigtas mėnuo ir ateities duomenys
+prognozavimui nenaudojami.
+
+Trūkstami mėnesiai nėra laikomi nulinėmis išlaidomis.
+
+## 6. Pagrindinis demonstravimo scenarijus
+
+1. Prisijunkite su `admin_a`.
+2. Peržiūrėkite finansų suvestinę ir grafikus.
+3. Pridėkite naują išlaidą ir pakeiskite jos sumą.
+4. Patikrinkite paiešką ir kategorijų filtravimą.
+5. Pasirinkite prognozavimo metodą.
+6. Pakeiskite mėnesio biudžetą.
+7. Peržiūrėkite biudžeto likutį ir galimą viršijimą.
+8. Palyginkite algoritmų MAE paklaidas.
+9. Prisijunkite su `member_a` ir patikrinkite teises.
+10. Prisijunkite su `admin_b` ir patikrinkite duomenų izoliaciją.
+
+## 7. Automatiniai testai
+
+Testų paleidimas:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-Tikrinami šie scenarijai:
+Paskutinio užfiksuoto testavimo rezultatas:
+32 sėkmingai įvykdyti testai.
 
-1. Prognozės apskaičiavimas pagal trijų mėnesių duomenis.
-2. Prognozavimo veikimas, kai duomenų nepakanka.
-3. Neigiamų išlaidų atmetimas.
-4. Skirtingų klientų duomenų atskyrimas.
+Tikrinama verslo logika, prognozavimas, validavimas,
+autentifikacija, naudotojų teisės, šeimų izoliacija
+ir plečiamumas.
 
-Testų rezultatai pateikiami terminale.
+Testai naudoja laikiną duomenų bazę ir nekeičia
+naudotojo išlaidų.
 
-## Projekto struktūra
+## 8. Pagrindinis kokybės atributas – našumas
+
+Reikalavimas: 5000 išlaidų įrašų analizė turi
+būti atlikta greičiau nei per 1 sekundę.
+
+Našumo testas:
+
+```powershell
+.\.venv\Scripts\python.exe benchmark.py
+```
+
+Matavimas atliktas naudojant autentifikuotą analizės
+API užklausą per FastAPI TestClient ir SQLite.
+
+Testuojama 5000 vienos šeimos įrašų ir 100 kitos
+šeimos įrašų, tikrinant duomenų izoliaciją.
+
+### Užfiksuoti rezultatai
+
+Matavimo data: 2026-12-05.
+
+Aplinka: Windows 11, Python 3.14.3.
+
+| Bandymas | Trukmė |
+|---|---:|
+| 1 | 22,38 ms |
+| 2 | 26,16 ms |
+| 3 | 19,34 ms |
+| 4 | 18,95 ms |
+| 5 | 19,05 ms |
+| Vidurkis | 21,17 ms |
+| Maksimali trukmė | 26,16 ms |
+| Reikalavimas | 1000 ms |
+
+Visi penki bandymai atitiko nustatytą reikalavimą.
+
+Matavimas neapima realaus tinklo, naršyklės
+atvaizdavimo ir debesijos infrastruktūros.
+
+Rezultatai saugomi `docs/benchmark-result.txt`.
+
+## 9. Papildomas kokybės atributas – plečiamumas
+
+Prognozavimo algoritmams naudojamas Strategy
+projektavimo šablonas ir papildinių registras.
+
+Naujas algoritmas gali būti pridėtas sukuriant
+papildomą Python modulį `backend/forecast_plugins/`
+kataloge ir užregistruojant algoritmą.
+
+Papildiniai užkraunami automatiškai.
+
+Frontend prognozavimo metodų sąrašą gauna
+iš `/forecast-methods` API.
+
+Plečiamumas praktiškai patikrintas pridedant
+trijų mėnesių medianos algoritmą.
+
+Plečiamumo patikrinimas:
+
+```powershell
+.\.venv\Scripts\python.exe verify_extensibility.py
+```
+
+Bandymas tikrina, ar galima pridėti algoritmą
+nekeičiant esamų sistemos kodo failų ir ar
+po pakeitimo sėkmingai veikia automatiniai testai.
+
+Rezultatai saugomi `docs/extensibility-result.txt`.
+
+## 10. Docker testavimo rezultatai
+
+Testavimo data: 2026-12-05.
+
+Atlikti praktiniai bandymai:
+
+| Bandymas | Rezultatas |
+|---|---|
+| Docker atvaizdo surinkimas | PASS |
+| Konteinerio paleidimas | PASS |
+| FastAPI inicializacija | PASS |
+| Frontend pasiekiamumas | PASS |
+| Prisijungimas | PASS |
+| Išlaidos pridėjimas | PASS |
+| Konteinerio pašalinimas ir perkūrimas | PASS |
+| Duomenų išlikimas | PASS |
+
+Duomenų išlikimui patikrinti pridėta 12,34 EUR
+testinė išlaida.
+
+Bendra išlaidų suma prieš konteinerio pašalinimą
+buvo 62,34 EUR.
+
+Pašalinus konteinerį su `docker compose down`
+ir paleidus iš naujo, išlaidų suma išliko 62,34 EUR,
+o testinė išlaida nebuvo prarasta.
+
+## 11. Projekto struktūra
 
 ```text
 HELA/
 ├── backend/
-│   ├── __init__.py
 │   ├── main.py
 │   ├── database.py
+│   ├── security.py
 │   ├── schemas.py
 │   ├── analysis.py
-│   └── hela.db
-│
+│   ├── forecast.py
+│   └── forecast_plugins/
 ├── frontend/
 │   ├── index.html
 │   ├── style.css
-│   └── script.js
-│
+│   ├── script.js
+│   └── charts.js
 ├── tests/
-│   ├── __init__.py
-│   └── test_hela.py
-│
-├── .gitignore
+├── docs/
+├── benchmark.py
+├── verify_extensibility.py
+├── seed_demo.py
+├── setup_env.py
+├── requirements.txt
+├── Dockerfile
+├── compose.yaml
 └── README.md
 ```
 
-### Failų paskirtis
+Architektūros dokumentacija:
+[ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-- `backend/main.py` – FastAPI maršrutai ir užklausų apdorojimas.
-- `backend/database.py` – SQLite duomenų bazė ir CRUD operacijos.
-- `backend/schemas.py` – duomenų validavimas naudojant Pydantic.
-- `backend/analysis.py` – išlaidų analizė, anomalijų aptikimas ir prognozavimas.
-- `backend/__init__.py` – Python paketo inicializavimo failas.
-- `frontend/index.html` – vartotojo sąsajos struktūra.
-- `frontend/style.css` – vartotojo sąsajos dizainas.
-- `frontend/script.js` – vartotojo sąsajos funkcionalumas ir API užklausos.
-- `tests/test_hela.py` – automatiniai testai.
-- `.gitignore` – failai, kurie neįkeliami į GitHub.
+## 12. API
 
-## Duomenų bazės atkūrimas
+| Metodas | Kelias | Teisės |
+|---|---|---|
+| POST | /login | Vieša |
+| GET | /me | Prisijungęs |
+| GET | /clients | Prisijungęs |
+| GET | /forecast-methods | Prisijungęs |
+| GET | /expenses/{client_id} | Savo šeima |
+| POST | /expense | Savo šeima |
+| PUT | /expenses/{expense_id} | Savo šeima |
+| DELETE | /expenses/{expense_id}?client_id=1 | Administratorius |
+| GET | /analysis/{client_id} | Savo šeima |
+| GET | /forecast/{client_id} | Savo šeima |
+| GET | /anomalies/{client_id} | Savo šeima |
+| GET | /budget/{client_id} | Savo šeima |
+| GET | /settings/{client_id} | Savo šeima |
+| PUT | /settings/{client_id} | Administratorius |
 
-**Dėmesio: šie veiksmai ištrina visas vietines išlaidas.**
+API tikrina naudotojo teises serverio pusėje.
 
-Sustabdykite FastAPI serverį ir projekto pagrindiniame kataloge vykdykite:
+Neautentifikuota užklausa atmetama su HTTP 401.
+Neturint reikiamų teisių grąžinamas HTTP 403.
 
-```powershell
-Remove-Item .\backend\hela.db
-```
+## 13. Sistemos apribojimai
 
-Tada iš naujo paleiskite sistemą:
+Sistema skirta universitetinei demonstracijai,
+o ne produkciniam finansų valdymui.
 
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn backend.main:app --reload
-```
+- Nėra viešos naudotojų registracijos.
+- Demonstracinės paskyros turi bendrą slaptažodį.
+- Nėra slaptažodžio atkūrimo funkcijos.
+- Nėra produkcinio HTTPS diegimo.
+- Nėra užklausų dažnio ribojimo.
+- JWT laikomas naršyklės atmintyje.
+- Nėra JWT atšaukimo iki galiojimo pabaigos.
+- SQLite skirtas vienos vietinės paslaugos veikimui.
+- Pinigų sumos DB saugomos REAL tipu, todėl produkcijai
+  reikėtų tikslesnio pinigų saugojimo modelio.
+- Seni ateities įrašai gali likti bendroje suvestinėje,
+  tačiau naujų tokių įrašų validavimas neleidžia.
+- Prognozės priklauso nuo istorinių duomenų kiekio
+  ir negarantuoja faktinių būsimų išlaidų.
+- Atskiros Android aplikacijos ir debesijos diegimo nėra.
+- Sistemoje nėra integruoto generatyvinio AI modelio.
 
-Programa automatiškai sukurs SQLite lenteles ir du pradinius klientus.
+AI naudojimas projekto rengimo metu turi būti aprašytas
+architektūros dokumentacijoje.
 
-## Dabartiniai apribojimai ir tolesni darbai
-
-- Vartotojo sąsaja naudoja fiksuotą `client_id = 1`.
-- Nėra vartotojų registracijos ir prisijungimo sistemos.
-- Nėra banko sąskaitų integracijos.
-- Prognozavimui naudojamas statistinis vidurkis, o ne išorinis AI modelis.
-- Ateityje galima pridėti išlaidų filtravimą, išsamesnes diagramas ir automatinį išlaidų kategorizavimą.
-- Galima įgyvendinti OpenAI API integraciją pažangesnei išlaidų analizei.
-
-## Projekto tikslas
-
-Sukurti veikiančią namų ūkio išlaidų registravimo, analizės ir prognozavimo sistemą, kurioje būtų atskirti vartotojo sąsajos, REST API, duomenų bazės ir verslo logikos sluoksniai.
-
-Projektas skirtas pademonstruoti Python, FastAPI, SQLite ir internetinių technologijų panaudojimą kuriant programų sistemą.
